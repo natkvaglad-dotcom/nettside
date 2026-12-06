@@ -15,6 +15,7 @@
       display: grid;
       place-items: center;
       background: #000;
+      color: #fff;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     #matrix {
@@ -41,21 +42,102 @@
       padding: 24px;
     }
     .main-button {
-      min-width: 176px;
+      display: inline-grid;
+      place-items: center;
+      min-width: 210px;
       min-height: 58px;
-      padding: 16px 32px;
+      padding: 16px 30px;
       border: 1px solid rgba(255,255,255,.9);
       border-radius: 3px;
       background: #000;
       color: #fff;
       font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      letter-spacing: .18em;
-      text-transform: uppercase;
+      letter-spacing: .08em;
+      text-decoration: none;
       box-shadow: 0 0 18px rgba(0,255,90,.12), inset 0 0 12px rgba(0,255,90,.04);
-      cursor: default;
+      cursor: pointer;
       user-select: none;
     }
     .main-button:focus-visible { outline: 2px solid #00ff66; outline-offset: 5px; }
+    .cookie-shade {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(0,0,0,.78);
+      backdrop-filter: blur(3px);
+    }
+    .cookie-card {
+      position: relative;
+      width: min(570px, 100%);
+      padding: 27px 27px 22px;
+      color: #222;
+      background: #f7f7f7;
+      border: 1px solid #d7d7d7;
+      border-radius: 13px;
+      box-shadow: 0 18px 70px rgba(0,0,0,.7);
+      font: 15px/1.55 Arial, Helvetica, sans-serif;
+    }
+    .cookie-card::before {
+      content: "🍪";
+      position: absolute;
+      top: -19px;
+      left: 23px;
+      display: grid;
+      place-items: center;
+      width: 43px;
+      height: 43px;
+      border: 1px solid #ddd;
+      border-radius: 50%;
+      background: #fff;
+      font-size: 23px;
+      box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+    .cookie-card h2 {
+      margin: 3px 0 13px;
+      color: #151515;
+      font: 700 21px/1.25 Arial, Helvetica, sans-serif;
+    }
+    .cookie-card p { margin: 0 0 14px; }
+    .cookie-card a { color: #1769aa; text-decoration: underline; }
+    .cookie-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 23px;
+    }
+    .cookie-actions button {
+      min-width: 112px;
+      min-height: 42px;
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 5px;
+      color: #fff;
+      font: 700 14px Arial, Helvetica, sans-serif;
+      cursor: pointer;
+    }
+    .reject { background: #d83232; }
+    .accept { background: #1769d2; }
+    .accept:disabled { opacity: .45; cursor: not-allowed; }
+    .cookie-fields { display: grid; gap: 11px; margin: 15px 0 8px; }
+    .cookie-fields label { display: grid; gap: 5px; font-weight: 700; }
+    .cookie-fields input {
+      width: 100%;
+      min-height: 39px;
+      padding: 8px 10px;
+      border: 1px solid #aaa;
+      border-radius: 4px;
+      background: #fff;
+      color: #222;
+      font: 14px Arial, Helvetica, sans-serif;
+    }
+    .disclaimer { color: #555; font-size: 12px; }
+    @media (max-width: 480px) {
+      .cookie-card { padding: 26px 19px 18px; }
+      .cookie-actions button { min-width: 0; flex: 1; }
+    }
     @media (prefers-reduced-motion: reduce) {
       #matrix { opacity: .48; }
     }
@@ -64,9 +146,31 @@
 <body>
   <canvas id="matrix" aria-hidden="true"></canvas>
   <div class="vignette" aria-hidden="true"></div>
-  <main>
-    <button class="main-button" type="button" aria-label="Knapp – ingen funksjon ennå">ENTER</button>
+  <main id="main">
+    <button class="main-button" id="matrix-button" type="button">oppnå nirvana</button>
   </main>
+  <div id="cookie-layer" class="cookie-shade" hidden>
+    <section class="cookie-card" role="dialog" aria-modal="true" aria-labelledby="cookie-title" aria-describedby="cookie-copy">
+      <h2 id="cookie-title"></h2>
+      <div id="cookie-copy"></div>
+      <div id="cookie-fields" class="cookie-fields" hidden>
+        <label>Kontaktinformasjon
+          <input type="text" autocomplete="off" data-required-field placeholder="Skriv hva som helst">
+        </label>
+        <label>Personlig informasjon
+          <input type="text" autocomplete="off" data-required-field placeholder="Skriv hva som helst">
+        </label>
+        <label>En siste opplysning
+          <input type="text" autocomplete="off" data-required-field placeholder="Skriv hva som helst">
+        </label>
+        <p class="disclaimer">Bare tull: Det du skriver blir ikke lagret eller sendt noe sted.</p>
+      </div>
+      <div class="cookie-actions">
+        <button class="reject" id="reject-button" type="button">Reject</button>
+        <button class="accept" id="accept-button" type="button">Accept</button>
+      </div>
+    </section>
+  </div>
   <script>
     (() => {
       const canvas = document.getElementById('matrix');
@@ -74,37 +178,24 @@
       const chars = 'アカサタナハマヤラワ012345789ABCDEFGHIJKLMNOPQRSTUVWXYZアイウエオカキクケコ{}[]<>/=+*;:$#';
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const fontSize = 16;
-      let columns = 0;
-      let drops = [];
-      let width = 0;
-      let height = 0;
-      let frame = 0;
-
+      let columns = 0, drops = [], width = 0, height = 0, frame = 0;
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        canvas.style.width = width + 'px';
-        canvas.style.height = height + 'px';
+        width = window.innerWidth; height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr); canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         columns = Math.ceil(width / fontSize);
         drops = Array.from({ length: columns }, () => Math.random() * (height / fontSize));
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
       }
-
       function draw() {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.075)';
-        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.075)'; ctx.fillRect(0, 0, width, height);
         ctx.font = fontSize + 'px monospace';
         for (let i = 0; i < drops.length; i++) {
           const char = chars[Math.floor(Math.random() * chars.length)];
-          const x = i * fontSize;
-          const y = drops[i] * fontSize;
-          const bright = Math.random() > .975;
-          ctx.fillStyle = bright ? '#caffdc' : (Math.random() > .22 ? '#00e653' : '#008f35');
+          const x = i * fontSize, y = drops[i] * fontSize;
+          ctx.fillStyle = Math.random() > .975 ? '#caffdc' : (Math.random() > .22 ? '#00e653' : '#008f35');
           ctx.fillText(char, x, y);
           if (y > height && Math.random() > .975) drops[i] = 0;
           drops[i] += reduced ? .18 : .48 + Math.random() * .42;
@@ -112,10 +203,82 @@
         if (!reduced || frame % 5 === 0) requestAnimationFrame(draw);
         frame++;
       }
-
       window.addEventListener('resize', resize, { passive: true });
-      resize();
-      draw();
+      resize(); draw();
+
+      const button = document.getElementById('matrix-button');
+      const layer = document.getElementById('cookie-layer');
+      const title = document.getElementById('cookie-title');
+      const copy = document.getElementById('cookie-copy');
+      const fields = document.getElementById('cookie-fields');
+      const reject = document.getElementById('reject-button');
+      const accept = document.getElementById('accept-button');
+      let started = false;
+      let current = 0;
+      const prompts = [
+        { title: 'We use cookies 🍪', html: '<p>We use cookies to enhance your browsing experience, serve personalized ads or content, and analyze our traffic. By clicking "Accept All", you consent to our use of cookies. You can change or withdraw your consent at any time.</p><p>Read more in our <a href="#" tabindex="-1">Privacy Policy</a> and <a href="#" tabindex="-1">Cookie Policy</a>.</p>' },
+        { title: 'Boks 2', text: 'Will you give your password to the following applications: Snapchat, Facebook, PayPal, your personal bank, Instagram, Microsoft, Duolingo, and Cash Royal?' },
+        { title: 'Boks 3', text: 'Will you pledge your house as collateral to nettside?' },
+        { title: 'Boks 4', text: 'Will you pledge your soul as collateral to nettside?' },
+        { title: 'Boks 5', text: 'Will you give up your and your children’s human rights?' },
+        { title: 'Boks 6', text: 'Will you worship nettside?' },
+        { title: 'Boks 7', text: 'Will you hand your country over as a vassal to nettside?' },
+        { title: 'Boks 8', text: 'Will you give the entire world’s population to slave work for 6,666,666,666 years?' },
+        { title: 'Boks 9', text: 'Will you give permission to nettside to mine the world’s mantle for its metallic resources?' },
+        { title: 'Boks 10', text: 'Vil du gi nettside din kontaktinformasjon og personlige informasjon?' }
+      ];
+
+      function showPrompt() {
+        const item = prompts[current];
+        title.textContent = item.title;
+        copy.innerHTML = '';
+        if (item.html) copy.innerHTML = item.html;
+        else {
+          const p = document.createElement('p');
+          p.textContent = item.text;
+          copy.appendChild(p);
+        }
+        const finalBox = current === 9;
+        fields.hidden = !finalBox;
+        accept.disabled = finalBox && ![...fields.querySelectorAll('input')].every(input => input.value.trim().length > 0);
+        layer.hidden = false;
+        reject.focus();
+      }
+      function begin() {
+        if (started) return;
+        started = true;
+        current = 0;
+        showPrompt();
+      }
+      button.addEventListener('pointerenter', begin);
+      button.addEventListener('focus', begin);
+      button.addEventListener('click', begin);
+      reject.addEventListener('click', () => {
+        layer.hidden = true;
+        window.setTimeout(() => { showPrompt(); }, 100);
+      });
+      accept.addEventListener('click', () => {
+        if (current === 9) return;
+        current++;
+        showPrompt();
+      });
+      fields.addEventListener('input', () => {
+        if (current === 9) {
+          accept.disabled = ![...fields.querySelectorAll('input')].every(input => input.value.trim().length > 0);
+          if (!accept.disabled) {
+            layer.hidden = true;
+            button.outerHTML = '<a class="main-button" id="matrix-button" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener noreferrer">oppnå nirvana</a>';
+          }
+        }
+      });
+      layer.addEventListener('click', event => {
+        if (event.target === layer) event.preventDefault();
+      });
+      document.addEventListener('keydown', event => {
+        if (!layer.hidden && event.key === 'Escape') {
+          event.preventDefault(); event.stopPropagation();
+        }
+      }, true);
     })();
   </script>
 </body>
